@@ -27,12 +27,6 @@ const shortFormatter = new Intl.NumberFormat("nb-NO", {
   maximumFractionDigits: 1
 });
 
-const captions = [
-  "<strong>1.</strong> Takets egenlast og snølast samles på lastarealet som denne søylen bærer.",
-  "<strong>2.</strong> Lasten føres ned gjennom søylen og inn i fundamentet. Et eventuelt moment gjør trykket ujevnt.",
-  "<strong>3.</strong> Sålen fordeler lasten mot grunnen. Den faktiske grunnkapasiteten må bekreftes geoteknisk."
-];
-
 function value(id) {
   const parsed = Number.parseFloat(document.querySelector(`#${id}`).value);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
@@ -212,6 +206,7 @@ function restoreInputs() {
 }
 
 function resetExample() {
+  stopAnimation();
   const example = {
     roofArea: 50,
     deadLoad: 0.8,
@@ -233,36 +228,136 @@ function resetExample() {
 
 let animationTimer;
 let animationStep = 0;
+let animationSteps = [];
+
+function createAnimationSteps(result, inputs) {
+  const roofFormula = `Ntak = ${numberFormatter.format(inputs.roofArea)} m² × (${numberFormatter.format(inputs.deadLoad)} + ${numberFormatter.format(inputs.snowLoad)}) kN/m² = ${numberFormatter.format(result.roofLoad)} kN`;
+  const totalFormula = `N = ${numberFormatter.format(result.roofLoad)} + ${numberFormatter.format(inputs.extraLoad)} + ${numberFormatter.format(result.foundationWeight)} = ${numberFormatter.format(result.totalVertical)} kN`;
+  const pressureFormula = inputs.baseMoment === 0
+    ? `q = N/B² = ${numberFormatter.format(result.totalVertical)} / ${numberFormatter.format(inputs.footingSide)}² = ${numberFormatter.format(result.averagePressure)} kPa`
+    : `qmax/min = N/B² ± 6M/B³ = ${numberFormatter.format(result.maxPressure)} / ${numberFormatter.format(result.minPressure)} kPa`;
+  const comparison = result.maxPressure <= result.soilCapacity ? "≤" : ">";
+
+  return [
+    {
+      label: "Taklast",
+      formula: roofFormula,
+      caption: "Lastarealet multipliseres med oppgitt egenlast og snølast. Vindlast inngår ikke i denne modellen."
+    },
+    {
+      label: "Last til sålen",
+      formula: totalFormula,
+      caption: "Andre vertikale laster og anslått egenvekt av én betongsåle legges til."
+    },
+    {
+      label: "Grunntrykk",
+      formula: pressureFormula,
+      caption: "Valgt fundamentareal fordeler lasten. Oppgitt moment gir høyere trykk på den ene kanten."
+    },
+    {
+      label: "Enkel kontroll",
+      formula: `qmax ${numberFormatter.format(result.maxPressure)} kPa ${comparison} oppgitt ${numberFormatter.format(result.soilCapacity)} kPa`,
+      caption: "Dette er en avgrenset sammenligning – ikke dokumentasjon på bæreevne, setninger, armering eller sikkerhet."
+    }
+  ];
+}
+
+function showAnimationStep() {
+  const step = animationSteps[animationStep];
+  const card = document.querySelector("#animationCard");
+  card.dataset.step = String(animationStep + 1);
+  document.querySelector("#animationStepLabel").textContent =
+    `${String(animationStep + 1).padStart(2, "0")} / 04 · ${step.label.toUpperCase()}`;
+  document.querySelector("#animationEquation").textContent = step.formula;
+  document.querySelector("#animationStepTitle").textContent = step.label.toUpperCase();
+  document.querySelector("#animationCaptionText").textContent = step.caption;
+  const progress = document.querySelector("#animationProgress");
+  progress.style.width = `${((animationStep + 1) / animationSteps.length) * 100}%`;
+  progress.parentElement.setAttribute("aria-valuenow", String(animationStep + 1));
+}
+
+function finishAnimation() {
+  animationTimer = undefined;
+  document.querySelector("#animationCard").classList.remove("is-playing");
+  document.querySelector("#animationCard").dataset.step = "4";
+  document.querySelector("#animationStepLabel").textContent = "04 / 04 · FERDIG";
+  document.querySelector("#animateButton").textContent = "Spill igjen";
+}
+
+function scheduleNextAnimationStep() {
+  animationTimer = setTimeout(() => {
+    animationStep += 1;
+    if (animationStep >= animationSteps.length) {
+      finishAnimation();
+      return;
+    }
+    showAnimationStep();
+    scheduleNextAnimationStep();
+  }, 4000);
+}
+
+function stopAnimation(message = "Spill gjennomgangen for å se hvordan inndataene blir til et forenklet grunntrykk.") {
+  if (animationTimer) clearTimeout(animationTimer);
+  animationTimer = undefined;
+  animationStep = 0;
+  animationSteps = [];
+  const card = document.querySelector("#animationCard");
+  card.classList.remove("is-playing");
+  delete card.dataset.step;
+  document.querySelector("#animateButton").textContent = "Spill beregningen";
+  document.querySelector("#animationStepLabel").textContent = "KLAR · 00:16";
+  document.querySelector("#animationEquation").textContent = "Ntak = A × (gk + sk)";
+  document.querySelector("#animationStepTitle").textContent = "KLAR";
+  document.querySelector("#animationCaptionText").textContent = message;
+  const progress = document.querySelector("#animationProgress");
+  progress.style.width = "0%";
+  progress.parentElement.setAttribute("aria-valuenow", "0");
+}
 
 function playAnimation() {
   const card = document.querySelector("#animationCard");
-  const caption = document.querySelector("#animationCaption");
   const button = document.querySelector("#animateButton");
 
   if (animationTimer) {
-    clearInterval(animationTimer);
+    clearTimeout(animationTimer);
     animationTimer = undefined;
+    card.classList.remove("is-playing");
+    button.textContent = "Fortsett";
+    return;
   }
-  animationStep = 0;
-  card.classList.add("is-playing");
-  button.textContent = "Spiller …";
-  caption.innerHTML = captions[animationStep];
-  animationTimer = setInterval(() => {
-    animationStep += 1;
-    if (animationStep >= captions.length) {
-      clearInterval(animationTimer);
-      animationTimer = undefined;
-      card.classList.remove("is-playing");
-      button.textContent = "Spill animasjon";
-      animationStep = 0;
+
+  if (animationSteps.length === 0 || animationStep >= animationSteps.length) {
+    const inputs = readInputs();
+    const invalid = inputIds.some((id) => !Number.isFinite(inputs[id]))
+      || inputs.roofArea < 0
+      || inputs.deadLoad < 0
+      || inputs.snowLoad < 0
+      || inputs.extraLoad < 0
+      || inputs.soilCapacity <= 0
+      || inputs.footingSide < 0.3
+      || inputs.footingDepth < 0.15
+      || inputs.footingCount < 1
+      || inputs.baseMoment < 0
+      || inputs.reinforcementRate < 0;
+    if (invalid) {
+      document.querySelector("#animationStepTitle").textContent = "KONTROLLER INNDATA";
+      document.querySelector("#animationCaptionText").textContent = "Fyll inn gyldige verdier i kalkulatoren før du spiller gjennomgangen.";
       return;
     }
-    caption.innerHTML = captions[animationStep];
-  }, 2100);
+    animationSteps = createAnimationSteps(compute(inputs), inputs);
+    animationStep = 0;
+  }
+
+  card.classList.add("is-playing");
+  button.textContent = "Pause";
+  showAnimationStep();
+  scheduleNextAnimationStep();
 }
 
-document.querySelectorAll("input").forEach((input) => {
+inputIds.forEach((id) => {
+  const input = document.querySelector(`#${id}`);
   input.addEventListener("input", () => {
+    stopAnimation("Inndataene er endret. Spill beregningen på nytt for å oppdatere gjennomgangen.");
     document.querySelector(".demo-tag").textContent = "EGNE INNDATA";
     updateResults();
   });
@@ -490,6 +585,7 @@ function renderLoadNeedGuidance(selectedIds) {
   const guidance = document.querySelector("#loadNeedGuidance");
   guidance.replaceChildren();
   const selectedNeeds = loadNeedDefinitions.filter((need) => selectedIds.includes(need.id));
+  document.querySelector("#startLoadCalculations").disabled = selectedNeeds.length === 0;
   if (selectedNeeds.length === 0) {
     guidance.textContent = "Velg lasttyper for å se anbefalt underlag.";
     return;
@@ -510,16 +606,25 @@ function renderLoadNeedGuidance(selectedIds) {
 
 function renderLoadNeedFilter(project) {
   const selectedIds = Array.isArray(project.loadNeeds) ? project.loadNeeds : [];
+  clearLoadStartState();
   document.querySelectorAll("#loadNeedFilter input[type='checkbox']").forEach((input) => {
     input.checked = selectedIds.includes(input.value);
   });
   renderLoadNeedGuidance(selectedIds);
 }
 
+function clearLoadStartState() {
+  document.querySelector("#loadStartMessage").hidden = true;
+  document.querySelectorAll(".load-guided-input").forEach((label) => {
+    label.classList.remove("load-guided-input");
+  });
+}
+
 document.querySelector("#loadNeedFilter").addEventListener("change", () => {
   const project = archiveProjects.find((entry) => entry.id === activeProjectId);
   if (!project) return;
 
+  clearLoadStartState();
   const previousLoadNeeds = project.loadNeeds;
   project.loadNeeds = Array.from(document.querySelectorAll("#loadNeedFilter input[type='checkbox']:checked"))
     .map((input) => input.value);
@@ -531,6 +636,37 @@ document.querySelector("#loadNeedFilter").addEventListener("change", () => {
     renderLoadNeedFilter(project);
     setArchiveStatus(error instanceof Error ? error.message : "Kunne ikke lagre valgte lasttyper.", "error");
   }
+});
+
+document.querySelector("#startLoadCalculations").addEventListener("click", () => {
+  const selectedIds = Array.from(document.querySelectorAll("#loadNeedFilter input[type='checkbox']:checked"))
+    .map((input) => input.value);
+  const selectedNeeds = loadNeedDefinitions.filter((need) => selectedIds.includes(need.id));
+  if (selectedNeeds.length === 0) return;
+
+  clearLoadStartState();
+  const hasRoofLoad = selectedIds.includes("roof");
+  const hasOtherLoad = selectedIds.some((id) => id !== "roof");
+  const inputIdsToGuide = [];
+  const guidance = [`Valgte tema: ${selectedNeeds.map((need) => need.label).join(", ")}.`];
+
+  if (hasRoofLoad) {
+    inputIdsToGuide.push("roofArea", "deadLoad", "snowLoad");
+    guidance.push("Fyll inn takareal, egenlast og snølast. Vindlast inngår ikke i denne forenklede beregningen.");
+  }
+  if (hasOtherLoad) {
+    inputIdsToGuide.push("extraLoad", "baseMoment");
+    guidance.push("For øvrige tema må du hente ferdig vertikal reaksjon ved fundamentet fra RIB eller leverandør. Oppgi eventuelt moment; appen omregner ikke rå bjelke-, gulv-, kran- eller aksellaster.");
+  }
+
+  const message = document.querySelector("#loadStartMessage");
+  message.textContent = guidance.join(" ");
+  message.hidden = false;
+  inputIdsToGuide.forEach((id) => {
+    document.querySelector(`#${id}`).closest("label").classList.add("load-guided-input");
+  });
+  document.querySelector("#inputs").scrollIntoView({ behavior: "smooth", block: "start" });
+  document.querySelector(`#${inputIdsToGuide[0]}`).focus();
 });
 
 async function renderArchive() {

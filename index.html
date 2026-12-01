@@ -114,6 +114,9 @@
               <label><input type="checkbox" value="crane"> Løfteutstyr/kranlast</label>
               <label><input type="checkbox" value="axle"> Aksellast på kjøretøy</label>
             </fieldset>
+            <div class="load-need-actions">
+              <button id="startLoadCalculations" class="button button-small" type="button" disabled>Start beregning</button>
+            </div>
             <div id="loadNeedGuidance" class="load-need-guidance" aria-live="polite">
               Velg lasttyper for å se anbefalt underlag.
             </div>
@@ -268,6 +271,7 @@
             <span class="demo-tag">EKSEMPELDATA</span>
           </div>
           <p class="section-intro">Legg inn takets lastareal for én søyle. Eksempelverdiene er kun for å vise hvordan kalkulatoren virker.</p>
+          <p id="loadStartMessage" class="load-start-message" role="status" hidden></p>
 
           <div class="input-group">
             <h3><span class="step-number">A</span> Last fra tak</h3>
@@ -384,11 +388,15 @@
           <div class="panel-heading">
             <div>
               <p class="eyebrow">03 / FORSTÅ DET</p>
-              <h2>Lastens vei, steg for steg</h2>
+              <h2>Se beregningen</h2>
             </div>
-            <button id="animateButton" class="button button-small" type="button">Spill animasjon</button>
+            <button id="animateButton" class="button button-small" type="button">Spill beregningen</button>
           </div>
           <div class="animation-card" id="animationCard">
+            <div class="animation-topline">
+              <span>FUNDAMENT / BEREGNINGSFLYT</span>
+              <span id="animationStepLabel">KLAR · 00:16</span>
+            </div>
             <svg id="loadDiagram" viewBox="0 0 640 260" role="img" aria-labelledby="diagramTitle diagramDesc">
               <title id="diagramTitle">Skjematisk lastvei til grunnen</title>
               <desc id="diagramDesc">Last fra tak går via søyle og fundament til undergrunnen. Ikke målfast.</desc>
@@ -406,12 +414,22 @@
                 <path d="M320 207V235"/><path d="M313 227L320 235L327 227"/>
                 <path d="M370 207V229"/><path d="M363 221L370 229L377 221"/>
               </g>
-              <text class="diagram-label" x="490" y="64">TAKLAST</text>
-              <text class="diagram-label" x="384" y="130">SØYLE</text>
-              <text class="diagram-label" x="426" y="188">SÅLE</text>
-              <text class="diagram-label diagram-label-muted" x="447" y="224">GRUNN</text>
+              <text class="diagram-label diagram-roof-label" x="490" y="64">TAKLAST</text>
+              <text class="diagram-label diagram-column-label" x="384" y="130">SØYLE</text>
+              <text class="diagram-label diagram-footing-label" x="426" y="188">SÅLE</text>
+              <text class="diagram-label diagram-ground-label diagram-label-muted" x="447" y="224">GRUNN</text>
             </svg>
-            <p id="animationCaption" class="animation-caption"><strong>1.</strong> Takets egenlast og snølast samles på et lastareal som søylen bærer.</p>
+            <div class="animation-equation">
+              <span>TRINN I BEREGNINGEN</span>
+              <strong id="animationEquation">Ntak = A × (gk + sk)</strong>
+            </div>
+            <div class="animation-progress" role="progressbar" aria-label="Fremdrift i beregningsvideo" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0">
+              <span id="animationProgress"></span>
+            </div>
+            <p class="animation-caption">
+              <strong id="animationStepTitle">KLAR</strong>
+              <span id="animationCaptionText">Spill gjennomgangen for å se hvordan inndataene blir til et forenklet grunntrykk.</span>
+            </p>
           </div>
           <div class="explain-grid">
             <article>
