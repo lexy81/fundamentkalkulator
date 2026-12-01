@@ -373,6 +373,10 @@ let ifcInventory = null;
 let footingSchedule = [];
 let rawReactions = [];
 let skippedReactionRows = 0;
+let selectedIfcFile = null;
+let ifcBuildViewer = null;
+let ifcBuildGeneration = 0;
+let ifcBuildModulesPromise = null;
 let archiveProjects = [];
 let activeProjectId = null;
 let projectDocuments = [];
@@ -931,6 +935,8 @@ function displayIfcInventory(inventory) {
   }
 
   document.querySelector("#ifcSummary").hidden = false;
+  document.querySelector("#ifcBuildSection").hidden = false;
+  document.querySelector("#ifcBuildStart").disabled = false;
   document.querySelector("#downloadReactionTemplate").disabled = inventory.supportElements.length === 0;
   document.querySelector("#reactionFile").disabled = inventory.supportElements.length === 0;
   setImportStatus(`IFC lest lokalt. Fant ${inventory.supportElements.length} søyle-/veggobjekter med GlobalId.`, "success");
@@ -997,9 +1003,488 @@ function updateExperienceEstimate() {
   document.querySelector(`#${id}`).addEventListener("input", updateExperienceEstimate);
 });
 
+const IFC_ENGINE_VERSION = "0.0.81";
+const THREE_VERSION = "0.187.0";
+const countFormatter = new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 0 });
+const IFC_BUILD_STAGES = [
+  { label: "Fundamenter og underbygg", pattern: /FOOTING|PILE|FOUNDATION|PILECAP|BASESLAB/ },
+  { label: "Bæresystem", pattern: /COLUMN|BEAM|MEMBER|BRACE|PLATE|TENDON|REINFORC|STRUCTURAL/ },
+  { label: "Dekker, vegger og åpninger", pattern: /WALL|SLAB|ROOF|DOOR|WINDOW|STAIR|RAMP|CURTAIN|RAILING|COVERING|CHIMNEY/ },
+  { label: "Øvrige bygningsdeler", pattern: /.*/ }
+];
+const IFC_STAGE_COLORS = [0x9c8170, 0x637f83, 0xc3c9b9, 0x9babb0];
+
+function setIfcBuildStatus(message, kind = "") {
+  const status = document.querySelector("#ifcBuildStatus");
+  status.textContent = message;
+  status.className = `import-status${kind ? ` ${kind}` : ""}`;
+}
+
+function setIfcBuildProgress(percent, stage) {
+  const progress = document.querySelector("#ifcBuildProgress");
+  progress.value = Math.max(0, Math.min(100, percent));
+  document.querySelector("#ifcBuildPercent").textContent = `${Math.round(progress.value)}%`;
+  document.querySelector("#ifcBuildStage").textContent = stage;
+}
+
+function clearIfcBuildViewer() {
+  if (!ifcBuildViewer) return;
+
+  cancelAnimationFrame(ifcBuildViewer.renderFrame);
+  if (ifcBuildViewer.resizeObserver) ifcBuildViewer.resizeObserver.disconnect();
+  if (ifcBuildViewer.resizeHandler) window.removeEventListener("resize", ifcBuildViewer.resizeHandler);
+  ifcBuildViewer.canvas.removeEventListener("pointerdown", ifcBuildViewer.pointerDown);
+  ifcBuildViewer.canvas.removeEventListener("pointermove", ifcBuildViewer.pointerMove);
+  ifcBuildViewer.canvas.removeEventListener("pointerup", ifcBuildViewer.pointerUp);
+  ifcBuildViewer.canvas.removeEventListener("pointercancel", ifcBuildViewer.pointerUp);
+  ifcBuildViewer.canvas.removeEventListener("wheel", ifcBuildViewer.wheel);
+
+  const geometries = new Set();
+  const materials = new Set();
+  ifcBuildViewer.scene.traverse((object) => {
+    if (object.geometry) geometries.add(object.geometry);
+    if (!object.material) return;
+    if (Array.isArray(object.material)) object.material.forEach((material) => materials.add(material));
+    else materials.add(object.material);
+  });
+  geometries.forEach((geometry) => geometry.dispose());
+  materials.forEach((material) => material.dispose());
+  ifcBuildViewer.renderer.dispose();
+  ifcBuildViewer = null;
+}
+
+function loadIfcBuildModules() {
+  if (!ifcBuildModulesPromise) {
+    ifcBuildModulesPromise = Promise.all([
+      import(`https://cdn.jsdelivr.net/npm/three@${THREE_VERSION}/build/three.module.js`),
+      import(`https://cdn.jsdelivr.net/npm/web-ifc@${IFC_ENGINE_VERSION}/web-ifc-api.js`)
+    ]).catch((error) => {
+      ifcBuildModulesPromise = null;
+      throw error;
+    });
+  }
+  return ifcBuildModulesPromise;
+}
+
+function getIfcBuildStage(typeName) {
+  const stageIndex = IFC_BUILD_STAGES.findIndex((stage) => stage.pattern.test(typeName));
+  return stageIndex < 0 ? IFC_BUILD_STAGES.length - 1 : stageIndex;
+}
+
+function createIfcBufferGeometry(THREE, api, modelID, geometryExpressID) {
+  const ifcGeometry = api.GetGeometry(modelID, geometryExpressID);
+  try {
+    const vertexData = api.GetVertexArray(ifcGeometry.GetVertexData(), ifcGeometry.GetVertexDataSize());
+    if (!vertexData.length || vertexData.length % 6 !== 0) return null;
+
+    const positions = new Float32Array(vertexData.length / 2);
+    const normals = new Float32Array(vertexData.length / 2);
+    for (let source = 0, target = 0; source < vertexData.length; source += 6, target += 3) {
+      positions[target] = vertexData[source];
+      positions[target + 1] = vertexData[source + 1];
+      positions[target + 2] = vertexData[source + 2];
+      normals[target] = vertexData[source + 3];
+      normals[target + 1] = vertexData[source + 4];
+      normals[target + 2] = vertexData[source + 5];
+    }
+
+    const indices = api.GetIndexArray(ifcGeometry.GetIndexData(), ifcGeometry.GetIndexDataSize());
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+    if (indices.length) geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    else geometry.computeVertexNormals();
+    geometry.computeBoundingSphere();
+    return geometry;
+  } finally {
+    ifcGeometry.delete();
+  }
+}
+
+function createIfcBuildViewer(THREE, batches) {
+  const canvas = document.querySelector("#ifcBuildCanvas");
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xdce8e7);
+
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 1000000);
+  camera.up.set(0, 0, 1);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x73827e, 2.2));
+
+  const keyLight = new THREE.DirectionalLight(0xfff5e6, 2.5);
+  keyLight.position.set(-1.5, -2, 3);
+  scene.add(keyLight);
+
+  const fillLight = new THREE.DirectionalLight(0xb9d7e2, 1.1);
+  fillLight.position.set(2, 1, 1.5);
+  scene.add(fillLight);
+
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.72,
+    metalness: 0.03,
+    side: THREE.DoubleSide
+  });
+  const modelRoot = new THREE.Group();
+  const stageGroups = IFC_BUILD_STAGES.map((stage) => ({
+    label: stage.label,
+    group: new THREE.Group(),
+    instanceCount: 0
+  }));
+  stageGroups.forEach((stage) => {
+    stage.group.visible = false;
+    modelRoot.add(stage.group);
+  });
+
+  batches.forEach((batch) => {
+    const mesh = new THREE.InstancedMesh(batch.geometry, material, batch.transforms.length);
+    for (let index = 0; index < batch.transforms.length; index += 1) {
+      mesh.setMatrixAt(index, batch.transforms[index]);
+      mesh.setColorAt(index, batch.colors[index]);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    stageGroups[batch.stageIndex].group.add(mesh);
+    stageGroups[batch.stageIndex].instanceCount += batch.transforms.length;
+  });
+
+  const populatedStages = stageGroups.filter((stage) => stage.instanceCount > 0);
+  if (populatedStages.length === 0) throw new Error("Fant ingen IFC-geometri som kan vises.");
+  scene.add(modelRoot);
+  stageGroups.forEach((stage) => { stage.group.visible = true; });
+  modelRoot.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(modelRoot);
+  if (bounds.isEmpty()) throw new Error("IFC-geometrien mangler gyldige koordinater.");
+
+  const size = bounds.getSize(new THREE.Vector3());
+  const center = bounds.getCenter(new THREE.Vector3());
+  const radius = Math.max(size.length() / 2, 1);
+  modelRoot.position.sub(center);
+  modelRoot.updateMatrixWorld(true);
+  stageGroups.forEach((stage) => { stage.group.visible = false; });
+
+  const grid = new THREE.GridHelper(radius * 3, 24, 0x90a7a3, 0xb9c9c5);
+  grid.rotation.x = Math.PI / 2;
+  grid.position.z = -size.z / 2 - radius * 0.025;
+  scene.add(grid);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+
+  const viewer = {
+    THREE,
+    canvas,
+    scene,
+    camera,
+    renderer,
+    modelRoot,
+    stageGroups: populatedStages,
+    radius,
+    theta: -0.75,
+    phi: 1.12,
+    dragging: false,
+    playback: null,
+    renderFrame: 0,
+    resizeObserver: null,
+    resizeHandler: null,
+    pointerDown: null,
+    pointerMove: null,
+    pointerUp: null,
+    wheel: null
+  };
+
+  function updateCamera() {
+    const distance = viewer.radius * 2.8;
+    viewer.camera.position.set(
+      distance * Math.sin(viewer.phi) * Math.cos(viewer.theta),
+      distance * Math.sin(viewer.phi) * Math.sin(viewer.theta),
+      distance * Math.cos(viewer.phi)
+    );
+    viewer.camera.near = Math.max(viewer.radius / 1000, 0.01);
+    viewer.camera.far = viewer.radius * 20;
+    viewer.camera.lookAt(0, 0, 0);
+    viewer.camera.updateProjectionMatrix();
+  }
+
+  function resize() {
+    const width = Math.max(canvas.clientWidth, 1);
+    const height = Math.max(canvas.clientHeight, 1);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
+
+  viewer.pointerDown = (event) => {
+    viewer.dragging = true;
+    viewer.pointerX = event.clientX;
+    viewer.pointerY = event.clientY;
+    canvas.setPointerCapture(event.pointerId);
+  };
+  viewer.pointerMove = (event) => {
+    if (!viewer.dragging) return;
+    viewer.theta -= (event.clientX - viewer.pointerX) * 0.008;
+    viewer.phi = Math.max(0.12, Math.min(Math.PI - 0.12, viewer.phi + (event.clientY - viewer.pointerY) * 0.008));
+    viewer.pointerX = event.clientX;
+    viewer.pointerY = event.clientY;
+    updateCamera();
+  };
+  viewer.pointerUp = () => { viewer.dragging = false; };
+  viewer.wheel = (event) => {
+    event.preventDefault();
+    viewer.radius = Math.max(0.5, Math.min(100000, viewer.radius * (1 + Math.sign(event.deltaY) * 0.12)));
+    updateCamera();
+  };
+  canvas.addEventListener("pointerdown", viewer.pointerDown);
+  canvas.addEventListener("pointermove", viewer.pointerMove);
+  canvas.addEventListener("pointerup", viewer.pointerUp);
+  canvas.addEventListener("pointercancel", viewer.pointerUp);
+  canvas.addEventListener("wheel", viewer.wheel, { passive: false });
+
+  updateCamera();
+  resize();
+  if (typeof ResizeObserver === "function") {
+    viewer.resizeObserver = new ResizeObserver(resize);
+    viewer.resizeObserver.observe(canvas);
+  } else {
+    viewer.resizeHandler = resize;
+    window.addEventListener("resize", viewer.resizeHandler);
+  }
+
+  function render(now) {
+    const playback = viewer.playback;
+    if (playback && !playback.finished && playback.pausedAt === null) {
+      const elapsed = now - playback.startedAt - playback.pausedDuration;
+      const stageDuration = 2600;
+      const currentStage = Math.min(viewer.stageGroups.length - 1, Math.floor(elapsed / stageDuration));
+      viewer.stageGroups.forEach((stage, index) => {
+        stage.group.visible = index <= currentStage;
+      });
+      if (currentStage >= 0) {
+        const progress = Math.min(100, (elapsed / (stageDuration * viewer.stageGroups.length)) * 100);
+        setIfcBuildProgress(progress, viewer.stageGroups[currentStage].label);
+      }
+      if (elapsed >= stageDuration * viewer.stageGroups.length) {
+        playback.finished = true;
+        viewer.stageGroups.forEach((stage) => { stage.group.visible = true; });
+        setIfcBuildProgress(100, "Modellen er ferdig");
+        document.querySelector("#ifcBuildPause").disabled = true;
+        document.querySelector("#ifcBuildReplay").disabled = false;
+        document.querySelector("#ifcBuildStart").textContent = "Spill av igjen";
+        setIfcBuildStatus(`Modellen er ferdig bygget. Dra i modellen for å rotere visningen.${viewer.warningText || ""}`);
+      }
+    }
+    if (!viewer.dragging && (!playback || playback.finished || playback.pausedAt !== null)) {
+      viewer.theta += 0.00035;
+      updateCamera();
+    }
+    renderer.render(scene, camera);
+    viewer.renderFrame = requestAnimationFrame(render);
+  }
+
+  viewer.renderFrame = requestAnimationFrame(render);
+  return viewer;
+}
+
+function playIfcBuildAnimation() {
+  if (!ifcBuildViewer) return;
+  ifcBuildViewer.stageGroups.forEach((stage) => { stage.group.visible = false; });
+  ifcBuildViewer.playback = {
+    startedAt: performance.now(),
+    pausedAt: null,
+    pausedDuration: 0,
+    finished: false
+  };
+  document.querySelector("#ifcBuildPause").disabled = false;
+  document.querySelector("#ifcBuildPause").textContent = "Pause";
+  document.querySelector("#ifcBuildReplay").disabled = false;
+  document.querySelector("#ifcBuildStart").textContent = "Spill av igjen";
+  setIfcBuildProgress(0, "Starter byggeanimasjonen");
+  setIfcBuildStatus(`Byggeanimasjonen spiller av. Dra i modellen for å rotere visningen.${ifcBuildViewer.warningText || ""}`);
+}
+
+async function startIfcBuildAnimation(file) {
+  if (ifcBuildViewer) {
+    playIfcBuildAnimation();
+    return;
+  }
+
+  const generation = ++ifcBuildGeneration;
+  clearIfcBuildViewer();
+  const startButton = document.querySelector("#ifcBuildStart");
+  const pauseButton = document.querySelector("#ifcBuildPause");
+  const replayButton = document.querySelector("#ifcBuildReplay");
+  startButton.disabled = true;
+  pauseButton.disabled = true;
+  replayButton.disabled = true;
+  startButton.textContent = "Laster modell …";
+  setIfcBuildProgress(0, "Klargjør IFC-leser");
+  setIfcBuildStatus("Laster 3D-leseren og forbereder IFC-filen. Filen forlater ikke nettleseren.");
+
+  let api = null;
+  let modelID = null;
+  try {
+    const [THREE, WebIFC] = await loadIfcBuildModules();
+    if (generation !== ifcBuildGeneration) return;
+    api = new WebIFC.IfcAPI();
+    api.SetWasmPath(`https://cdn.jsdelivr.net/npm/web-ifc@${IFC_ENGINE_VERSION}/`, true);
+    await api.Init(undefined, true);
+    if (generation !== ifcBuildGeneration) return;
+
+    setIfcBuildProgress(3, "Leser IFC lokalt");
+    const fileData = new Uint8Array(await file.arrayBuffer());
+    modelID = api.OpenModel(fileData, {
+      COORDINATE_TO_ORIGIN: true,
+      CIRCLE_SEGMENTS: 8
+    });
+
+    const typeCodes = new Map();
+    const seenTypeCodes = new Set();
+    Object.entries(WebIFC).forEach(([typeName, typeCode]) => {
+      if (!/^IFC[A-Z0-9_]+$/.test(typeName) || !Number.isInteger(typeCode) || seenTypeCodes.has(typeCode)) return;
+      seenTypeCodes.add(typeCode);
+      if (api.IsIfcElement(typeCode)) typeCodes.set(typeCode, typeName);
+    });
+
+    const elements = [];
+    const seenElements = new Set();
+    typeCodes.forEach((typeName, typeCode) => {
+      const ids = api.GetLineIDsWithType(modelID, typeCode);
+      for (let index = 0; index < ids.size(); index += 1) {
+        const expressID = ids.get(index);
+        if (seenElements.has(expressID)) continue;
+        seenElements.add(expressID);
+        elements.push({ expressID, typeName, stageIndex: getIfcBuildStage(typeName) });
+      }
+    });
+    if (elements.length === 0) throw new Error("IFC-filen inneholder ingen bygningsobjekter med geometri.");
+
+    const geometryCache = new Map();
+    const batches = new Map();
+    let elementsWithoutGeometry = 0;
+    let elementsWithErrors = 0;
+
+    for (let index = 0; index < elements.length; index += 1) {
+      if (generation !== ifcBuildGeneration) return;
+      const element = elements[index];
+      let foundTriangles = false;
+      try {
+        const flatMesh = api.GetFlatMesh(modelID, element.expressID);
+        for (let geometryIndex = 0; geometryIndex < flatMesh.geometries.size(); geometryIndex += 1) {
+          const placed = flatMesh.geometries.get(geometryIndex);
+          if (placed.geomType !== 0) continue;
+
+          let geometry = geometryCache.get(placed.geometryExpressID);
+          if (!geometry) {
+            geometry = createIfcBufferGeometry(THREE, api, modelID, placed.geometryExpressID);
+            if (!geometry) continue;
+            geometryCache.set(placed.geometryExpressID, geometry);
+          }
+
+          const batchKey = `${element.stageIndex}:${placed.geometryExpressID}`;
+          let batch = batches.get(batchKey);
+          if (!batch) {
+            batch = {
+              geometry,
+              stageIndex: element.stageIndex,
+              transforms: [],
+              colors: []
+            };
+            batches.set(batchKey, batch);
+          }
+
+          batch.transforms.push(new THREE.Matrix4().fromArray(placed.flatTransformation));
+          const color = new THREE.Color(IFC_STAGE_COLORS[element.stageIndex]);
+          if (placed.hasColor && placed.color) {
+            color.setRGB(placed.color.x, placed.color.y, placed.color.z);
+          }
+          batch.colors.push(color);
+          foundTriangles = true;
+        }
+      } catch {
+        elementsWithErrors += 1;
+      }
+      if (!foundTriangles) elementsWithoutGeometry += 1;
+
+      if ((index + 1) % 80 === 0 || index + 1 === elements.length) {
+        const percent = 5 + ((index + 1) / elements.length) * 78;
+        setIfcBuildProgress(percent, `Henter geometri · ${countFormatter.format(index + 1)} / ${countFormatter.format(elements.length)} elementer`);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+    }
+
+    if (generation !== ifcBuildGeneration) return;
+    if (batches.size === 0) throw new Error("Fant ingen triangulert IFC-geometri som kan vises.");
+    setIfcBuildProgress(88, "Setter sammen 3D-modellen");
+    ifcBuildViewer = createIfcBuildViewer(THREE, batches);
+    geometryCache.clear();
+    document.querySelector("#ifcBuildPlaceholder").hidden = true;
+    startButton.disabled = false;
+    startButton.textContent = "Spill av byggeanimasjonen";
+    pauseButton.disabled = false;
+    replayButton.disabled = false;
+    const missingDetails = [];
+    if (elementsWithoutGeometry > 0) missingDetails.push(`${countFormatter.format(elementsWithoutGeometry)} elementer uten synlig 3D-geometri`);
+    if (elementsWithErrors > 0) missingDetails.push(`${countFormatter.format(elementsWithErrors)} elementer kunne ikke leses`);
+    const missingMessage = missingDetails.length > 0 ? ` ${missingDetails.join("; ")}.` : "";
+    ifcBuildViewer.warningText = missingMessage;
+    setIfcBuildStatus(`3D-modellen er satt sammen av IFC-geometrien.${missingMessage}`);
+    playIfcBuildAnimation();
+  } catch (error) {
+    if (generation !== ifcBuildGeneration) return;
+    clearIfcBuildViewer();
+    startButton.disabled = false;
+    startButton.textContent = "Prøv å laste modellen på nytt";
+    pauseButton.disabled = true;
+    replayButton.disabled = true;
+    document.querySelector("#ifcBuildPlaceholder").hidden = false;
+    setIfcBuildStatus(error instanceof Error ? `Kunne ikke lage 3D-visningen: ${error.message}` : "Kunne ikke lage 3D-visningen.", "error");
+  } finally {
+    if (api && modelID !== null) api.CloseModel(modelID);
+    if (generation === ifcBuildGeneration && !ifcBuildViewer) {
+      startButton.disabled = false;
+      if (startButton.textContent === "Laster modell …") startButton.textContent = "Last inn og spill av";
+    }
+  }
+}
+
+document.querySelector("#ifcBuildStart").addEventListener("click", () => {
+  if (selectedIfcFile) startIfcBuildAnimation(selectedIfcFile);
+});
+
+document.querySelector("#ifcBuildPause").addEventListener("click", () => {
+  if (!ifcBuildViewer || !ifcBuildViewer.playback || ifcBuildViewer.playback.finished) return;
+  const playback = ifcBuildViewer.playback;
+  if (playback.pausedAt === null) {
+    playback.pausedAt = performance.now();
+    document.querySelector("#ifcBuildPause").textContent = "Fortsett";
+    setIfcBuildStatus("Byggeanimasjonen er satt på pause.");
+  } else {
+    playback.pausedDuration += performance.now() - playback.pausedAt;
+    playback.pausedAt = null;
+    document.querySelector("#ifcBuildPause").textContent = "Pause";
+    setIfcBuildStatus("Byggeanimasjonen spiller av.");
+  }
+});
+
+document.querySelector("#ifcBuildReplay").addEventListener("click", playIfcBuildAnimation);
+
 document.querySelector("#ifcFile").addEventListener("change", async (event) => {
   const [file] = event.target.files;
   if (!file) return;
+  ifcBuildGeneration += 1;
+  clearIfcBuildViewer();
+  selectedIfcFile = file;
+  document.querySelector("#ifcBuildSection").hidden = true;
+  document.querySelector("#ifcBuildPlaceholder").hidden = false;
+  document.querySelector("#ifcBuildStart").disabled = true;
+  document.querySelector("#ifcBuildPause").disabled = true;
+  document.querySelector("#ifcBuildReplay").disabled = true;
+  document.querySelector("#ifcBuildStart").textContent = "Last inn og spill av";
+  setIfcBuildProgress(0, "Klar til å bygge modellen");
+  setIfcBuildStatus("IFC-filen er valgt. Geometrien lastes først når du starter animasjonen.");
   ifcInventory = null;
   footingSchedule = [];
   rawReactions = [];

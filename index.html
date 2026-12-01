@@ -158,6 +158,38 @@
           <article><span>IFC-etasjenivåobjekter</span><strong id="ifcStoreys">0</strong></article>
         </div>
         <p id="ifcLoadFinding" class="model-finding"></p>
+        <section id="ifcBuildSection" class="ifc-build-section" aria-labelledby="ifcBuildHeading" hidden>
+          <div class="estimate-heading">
+            <div>
+              <p class="eyebrow">IFC · 3D-ANIMASJON</p>
+              <h3 id="ifcBuildHeading">Bygg modellen opp del for del</h3>
+            </div>
+            <span class="demo-tag">GEOMETRIVISNING</span>
+          </div>
+          <p class="reaction-help">IFC-geometrien leses lokalt i nettleseren. Modellen bygges opp etter elementtype – IFC-etasjenivåobjekter er ikke det samme som etasjetall. Dette er en visualisering, ikke en dimensjonering.</p>
+          <div class="ifc-viewer-frame">
+            <canvas id="ifcBuildCanvas" aria-label="3D-visning av IFC-modellen"></canvas>
+            <div id="ifcBuildPlaceholder" class="ifc-viewer-placeholder">
+              <span aria-hidden="true">◈</span>
+              <strong>Modellen vises her</strong>
+              <small>Velg «Last inn og spill av» for å hente geometrien fra IFC-filen.</small>
+            </div>
+            <div class="ifc-viewer-hint">Dra for å rotere · rull for å zoome</div>
+          </div>
+          <div class="ifc-build-controls">
+            <button id="ifcBuildStart" class="button button-small" type="button">Last inn og spill av</button>
+            <button id="ifcBuildPause" class="button button-small" type="button" disabled>Pause</button>
+            <button id="ifcBuildReplay" class="button button-small" type="button" disabled>Spill av på nytt</button>
+            <div class="ifc-build-progress">
+              <div class="ifc-build-progress-label">
+                <span id="ifcBuildStage">Klar til å bygge modellen</span>
+                <span id="ifcBuildPercent">0%</span>
+              </div>
+              <progress id="ifcBuildProgress" max="100" value="0" aria-label="Fremdrift i byggeanimasjonen"></progress>
+            </div>
+          </div>
+          <p id="ifcBuildStatus" class="import-status" role="status">IFC-filen er valgt. Geometrien lastes først når du starter animasjonen.</p>
+        </section>
         <section class="experience-estimate" aria-labelledby="estimateHeading">
           <div class="estimate-heading">
             <div>
