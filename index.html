@@ -103,12 +103,32 @@
         </form>
         <div class="archive-project-detail">
           <div id="activeProjectOverview" class="active-project-overview"></div>
+          <section class="load-need-panel" aria-labelledby="loadNeedHeading">
+            <h4 id="loadNeedHeading">Hvilke lastberegninger trenger du svar på?</h4>
+            <p>Velg ett eller flere temaer. Filteret viser hvilket grunnlag du bør be om.</p>
+            <fieldset id="loadNeedFilter" class="load-need-options">
+              <legend class="visually-hidden">Velg lasttyper</legend>
+              <label><input type="checkbox" value="beam"> Last på bjelke eller konstruksjon</label>
+              <label><input type="checkbox" value="roof"> Taklast (snø- og vindlast)</label>
+              <label><input type="checkbox" value="floor"> Gulvlast</label>
+              <label><input type="checkbox" value="crane"> Løfteutstyr/kranlast</label>
+              <label><input type="checkbox" value="axle"> Aksellast på kjøretøy</label>
+            </fieldset>
+            <div id="loadNeedGuidance" class="load-need-guidance" aria-live="polite">
+              Velg lasttyper for å se anbefalt underlag.
+            </div>
+          </section>
           <div class="document-upload-row">
             <label for="documentCategory">Dokumenttype</label>
             <select id="documentCategory">
               <option value="RIB – last- og beregningsrapport">RIB – last- og beregningsrapport</option>
               <option value="RIG – geoteknisk rapport">RIG – geoteknisk rapport</option>
               <option value="Tegninger og annet underlag">Tegninger og annet underlag</option>
+              <option value="Last på bjelke eller konstruksjon">Last på bjelke eller konstruksjon</option>
+              <option value="Taklast (snø- og vindlast)">Taklast (snø- og vindlast)</option>
+              <option value="Gulvlast">Gulvlast</option>
+              <option value="Løfteutstyr/kranlast">Løfteutstyr/kranlast</option>
+              <option value="Aksellast på kjøretøy">Aksellast på kjøretøy</option>
             </select>
             <label class="reaction-upload">
               Legg til PDF eller bilde

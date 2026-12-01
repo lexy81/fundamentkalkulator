@@ -364,6 +364,16 @@ label small { color: #859195; font-size: .69rem; font-weight: 400; line-height: 
 .active-project-overview { margin-bottom: 10px; }
 .active-project-overview h4 { margin: 0 0 4px; color: var(--ink); font-size: .78rem; }
 .active-project-overview p { margin: 0; color: var(--muted); font-size: .68rem; }
+.load-need-panel { margin: 12px 0; border: 1px solid #e1e8e4; border-radius: 6px; background: #fff; padding: 11px; }
+.load-need-panel h4 { margin: 0 0 4px; color: var(--ink); font-size: .76rem; }
+.load-need-panel > p { margin: 0 0 9px; color: var(--muted); font-size: .67rem; }
+.load-need-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 12px; margin: 0; border: 0; padding: 0; }
+.load-need-options label { display: flex; align-items: flex-start; gap: 7px; color: #42545c; font-size: .68rem; line-height: 1.4; cursor: pointer; }
+.load-need-options input { flex: 0 0 auto; margin: 1px 0 0; accent-color: #397765; }
+.load-need-guidance { margin-top: 10px; border-top: 1px solid #e7ece9; padding-top: 8px; color: #61716c; font-size: .67rem; line-height: 1.5; }
+.load-need-guidance ul { display: grid; gap: 6px; margin: 6px 0 0; padding-left: 17px; }
+.load-need-guidance li strong { color: #425a54; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 .document-upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 .document-upload-row > label:first-child { color: #42545c; font-size: .72rem; font-weight: 700; }
 .document-upload-row select { min-height: 36px; border: 1px solid #cad5d2; border-radius: 5px; background: #fff; padding: 6px 9px; color: var(--ink); font: inherit; font-size: .7rem; }
@@ -473,6 +483,7 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding: 8px 
   .model-meta { flex-direction: column; }
   .ifc-counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .project-cards, .new-project-form { grid-template-columns: 1fr; }
+  .load-need-options { grid-template-columns: 1fr; }
   .reaction-upload { width: 100%; align-items: flex-start; flex-direction: column; }
   .reaction-upload input { width: 100%; }
 }

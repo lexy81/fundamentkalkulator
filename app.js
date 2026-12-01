@@ -288,12 +288,47 @@ const initialProjects = [
   {
     id: "boligprosjekt-eksempel",
     name: "Boligprosjekt (eksempel)",
-    description: "Boligbygg · IFC og fundamentering"
+    description: "Boligbygg · IFC og fundamentering",
+    loadNeeds: []
   },
   {
     id: "naeringsbygg-eksempel",
     name: "Næringsbygg (eksempel)",
-    description: "Næringsbygg · laster og fundamentering"
+    description: "Næringsbygg · laster og fundamentering",
+    loadNeeds: []
+  }
+];
+
+const loadNeedDefinitions = [
+  {
+    id: "beam",
+    label: "Last på bjelke eller konstruksjon",
+    category: "Last på bjelke eller konstruksjon",
+    guidance: "Be RIB om lastkombinasjoner og dimensjonerende opplagsreaksjoner, sammen med bjelke- eller konstruksjonstegninger."
+  },
+  {
+    id: "roof",
+    label: "Taklast (snø- og vindlast)",
+    category: "Taklast (snø- og vindlast)",
+    guidance: "Innhent takplan og beregnet egenlast, stedstilpasset snølast og vindlast. Be om reaksjoner ved søyler og vegger."
+  },
+  {
+    id: "floor",
+    label: "Gulvlast",
+    category: "Gulvlast",
+    guidance: "Innhent dekkeplan, brukskategori/nyttelast, permanente laster og eventuelle konsentrerte punkt- eller hjullaster."
+  },
+  {
+    id: "crane",
+    label: "Løfteutstyr/kranlast",
+    category: "Løfteutstyr/kranlast",
+    guidance: "Be leverandøren om største hjul- eller støtteraksjoner for aktuelle lasttilfeller, plassering og dynamiske tillegg."
+  },
+  {
+    id: "axle",
+    label: "Aksellast på kjøretøy",
+    category: "Aksellast på kjøretøy",
+    guidance: "Innhent aksel- og hjullaster, akselavstander, dekk-/kontaktflater og kjøretøyets plassering i dimensjonerende tilfeller."
   }
 ];
 
@@ -332,6 +367,12 @@ function readArchiveProjects() {
   )) {
     throw new Error("Prosjektlisten i nettleserens lokale lagring har ugyldig format.");
   }
+  const validLoadNeeds = new Set(loadNeedDefinitions.map((need) => need.id));
+  projects.forEach((project) => {
+    if (!Array.isArray(project.loadNeeds) || project.loadNeeds.some((id) => !validLoadNeeds.has(id))) {
+      project.loadNeeds = [];
+    }
+  });
   return projects;
 }
 
@@ -445,6 +486,53 @@ function setArchiveStatus(message, kind = "") {
   status.textContent = message;
 }
 
+function renderLoadNeedGuidance(selectedIds) {
+  const guidance = document.querySelector("#loadNeedGuidance");
+  guidance.replaceChildren();
+  const selectedNeeds = loadNeedDefinitions.filter((need) => selectedIds.includes(need.id));
+  if (selectedNeeds.length === 0) {
+    guidance.textContent = "Velg lasttyper for å se anbefalt underlag.";
+    return;
+  }
+
+  const introduction = document.createElement("p");
+  introduction.textContent = "For valgte tema, innhent dette grunnlaget fra ansvarlig fagperson eller leverandør:";
+  const list = document.createElement("ul");
+  selectedNeeds.forEach((need) => {
+    const item = document.createElement("li");
+    const category = document.createElement("strong");
+    category.textContent = `${need.category}: `;
+    item.append(category, document.createTextNode(need.guidance));
+    list.append(item);
+  });
+  guidance.append(introduction, list);
+}
+
+function renderLoadNeedFilter(project) {
+  const selectedIds = Array.isArray(project.loadNeeds) ? project.loadNeeds : [];
+  document.querySelectorAll("#loadNeedFilter input[type='checkbox']").forEach((input) => {
+    input.checked = selectedIds.includes(input.value);
+  });
+  renderLoadNeedGuidance(selectedIds);
+}
+
+document.querySelector("#loadNeedFilter").addEventListener("change", () => {
+  const project = archiveProjects.find((entry) => entry.id === activeProjectId);
+  if (!project) return;
+
+  const previousLoadNeeds = project.loadNeeds;
+  project.loadNeeds = Array.from(document.querySelectorAll("#loadNeedFilter input[type='checkbox']:checked"))
+    .map((input) => input.value);
+  try {
+    saveArchiveProjects();
+    renderLoadNeedGuidance(project.loadNeeds);
+  } catch (error) {
+    project.loadNeeds = previousLoadNeeds;
+    renderLoadNeedFilter(project);
+    setArchiveStatus(error instanceof Error ? error.message : "Kunne ikke lagre valgte lasttyper.", "error");
+  }
+});
+
 async function renderArchive() {
   try {
     const cards = document.querySelector("#projectCards");
@@ -485,6 +573,7 @@ async function renderArchive() {
       const description = document.createElement("p");
       description.textContent = activeProject.description || "Ingen beskrivelse lagt til.";
       overview.append(heading, description);
+      renderLoadNeedFilter(activeProject);
     }
     await renderProjectDocuments();
   } catch (error) {
@@ -514,7 +603,8 @@ document.querySelector("#newProjectForm").addEventListener("submit", async (even
   const project = {
     id: `project-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     name,
-    description: descriptionInput.value.trim()
+    description: descriptionInput.value.trim(),
+    loadNeeds: []
   };
   archiveProjects.push(project);
   const previousActiveProjectId = activeProjectId;
