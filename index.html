@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#132e45">
+  <title>Fundament – lær og beregn</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="Fundament – hjem">
+      <span class="brand-mark" aria-hidden="true">F</span>
+      <span>FUNDAMENT<span class="brand-light"> / LÆR OG BEREGN</span></span>
+    </a>
+    <button class="button button-outline" id="resetButton" type="button">Tilbakestill eksempel</button>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">KONSTRUKSJON · FUNDAMENTER</p>
+        <h1>Fra taklast<br>til fundament.</h1>
+        <p class="hero-lead">Utforsk hvordan lasten fra taket går gjennom søylen og ned i grunnen. Endre verdiene og se hvordan et enkelt sålefundament påvirkes.</p>
+        <a class="button button-light" href="#inputs">Start beregningen <span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="hero-illustration" aria-label="Illustrasjon av tak, søyle og fundament">
+        <svg viewBox="0 0 460 310" role="img" aria-labelledby="heroTitle heroDesc">
+          <title id="heroTitle">Lastens vei gjennom bygningen</title>
+          <desc id="heroDesc">Taklast går gjennom en søyle til et betongfundament og videre ned i grunnen.</desc>
+          <path class="ground-line" d="M22 248H438"/>
+          <path class="soil-layer" d="M22 248H438V300H22Z"/>
+          <path class="foundation-shape" d="M147 216H313V248H147Z"/>
+          <path class="column-shape" d="M207 118H253V216H207Z"/>
+          <path class="roof-shape" d="M112 112L230 50L348 112H326L230 62L134 112Z"/>
+          <path class="roof-base" d="M134 112H326V121H134Z"/>
+          <g class="load-arrow">
+            <path d="M230 20V44"/><path d="M222 36L230 45L238 36"/>
+          </g>
+          <g class="load-arrow">
+            <path d="M230 128V166"/><path d="M222 158L230 167L238 158"/>
+          </g>
+          <g class="load-arrow">
+            <path d="M177 258V281"/><path d="M170 273L177 281L184 273"/>
+            <path d="M230 258V289"/><path d="M223 281L230 289L237 281"/>
+            <path d="M283 258V281"/><path d="M276 273L283 281L290 273"/>
+          </g>
+          <text x="248" y="34">LAST</text>
+          <text x="260" y="149">SØYLE</text>
+          <text x="319" y="235">SÅLE</text>
+          <text x="326" y="276">GRUNN</text>
+        </svg>
+      </div>
+      <div class="hero-stats" aria-label="Innhold">
+        <span><b>01</b> Last fra taket</span>
+        <span><b>02</b> Grunntrykk</span>
+        <span><b>03</b> Såleforslag</span>
+      </div>
+    </section>
+
+    <div class="safety-banner" role="note">
+      <span class="safety-icon" aria-hidden="true">!</span>
+      <p><strong>Dette er et pedagogisk overslag – ikke en godkjent konstruksjonsberegning.</strong> Bruk ikke resultatet som prosjekteringsgrunnlag. Geoteknisk kapasitet, lastkombinasjoner, setninger, stabilitet, skjær, gjennomlokking og armering må kontrolleres av kvalifisert fagperson.</p>
+    </div>
+
+    <section class="panel ifc-panel" aria-labelledby="ifcHeading">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">IFC / ARK-MODELL</p>
+          <h2 id="ifcHeading">Importer bygg og beregn flere fundamenter</h2>
+        </div>
+        <span class="demo-tag">LOKAL ANALYSE</span>
+      </div>
+      <p class="section-intro">IFC-filen analyseres i nettleseren din. Modellen kan gi element-ID-er og mengder, men ARK-geometri alene gir ikke reaksjonskrefter i fundamentene.</p>
+      <label class="file-drop" for="ifcFile">
+        <span class="file-drop-icon" aria-hidden="true">↑</span>
+        <span><strong>Velg IFC-fil</strong><small>IFC2X3 eller IFC4 · STEP .ifc · filen lastes ikke opp</small></span>
+        <input id="ifcFile" type="file" accept=".ifc,application/x-step">
+      </label>
+      <p id="ifcStatus" class="import-status" role="status">Ingen IFC-modell valgt.</p>
+
+      <section class="project-archive" aria-labelledby="archiveHeading">
+        <div class="estimate-heading">
+          <div>
+            <p class="eyebrow">LOKALT ARKIV</p>
+            <h3 id="archiveHeading">Prosjekter og underlag</h3>
+          </div>
+          <button id="newProjectButton" class="button button-small" type="button">Nytt prosjekt</button>
+        </div>
+        <p class="reaction-help">Prosjektene og dokumentene lagres lokalt i denne nettleseren. Velg et prosjekt for å se og legge til dets underlag.</p>
+        <div id="projectCards" class="project-cards" aria-live="polite"></div>
+        <form id="newProjectForm" class="new-project-form" hidden>
+          <label>
+            Prosjektnavn
+            <input id="newProjectName" type="text" maxlength="100" required placeholder="For eksempel: Nytt bygg">
+          </label>
+          <label>
+            Kort beskrivelse
+            <input id="newProjectDescription" type="text" maxlength="180" placeholder="Prosjekttype eller adresse">
+          </label>
+          <button class="button button-small" type="submit">Opprett prosjekt</button>
+          <button id="cancelNewProject" class="button button-small" type="button">Avbryt</button>
+        </form>
+        <div class="archive-project-detail">
+          <div id="activeProjectOverview" class="active-project-overview"></div>
+          <div class="document-upload-row">
+            <label for="documentCategory">Dokumenttype</label>
+            <select id="documentCategory">
+              <option value="RIB – last- og beregningsrapport">RIB – last- og beregningsrapport</option>
+              <option value="RIG – geoteknisk rapport">RIG – geoteknisk rapport</option>
+              <option value="Tegninger og annet underlag">Tegninger og annet underlag</option>
+            </select>
+            <label class="reaction-upload">
+              Legg til PDF eller bilde
+              <input id="projectDocumentFile" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple>
+            </label>
+          </div>
+          <p id="documentStatus" class="import-status" role="status">Laster prosjektarkiv …</p>
+          <ul id="projectDocumentList" class="document-list" aria-live="polite"></ul>
+        </div>
+        <p class="document-privacy">Arkivet lagres på denne enheten i nettleserens lokale lagring. Dokumentinnhold sendes ikke til en server; PDF-ene leses ikke automatisk.</p>
+      </section>
+
+      <div id="ifcSummary" class="ifc-summary" hidden>
+        <div class="model-meta">
+          <strong id="ifcFileName">–</strong>
+          <span id="ifcSchema">–</span>
+        </div>
+        <div class="ifc-counts" aria-label="IFC-elementtelling">
+          <article><span>Søyler</span><strong id="ifcColumns">0</strong></article>
+          <article><span>Vegger</span><strong id="ifcWalls">0</strong></article>
+          <article><span>Dekker</span><strong id="ifcSlabs">0</strong></article>
+          <article><span>Bjelker</span><strong id="ifcBeams">0</strong></article>
+          <article><span>Fundamenter i modell</span><strong id="ifcFootings">0</strong></article>
+          <article><span>IFC-etasjenivåobjekter</span><strong id="ifcStoreys">0</strong></article>
+        </div>
+        <p id="ifcLoadFinding" class="model-finding"></p>
+        <section class="experience-estimate" aria-labelledby="estimateHeading">
+          <div class="estimate-heading">
+            <div>
+              <p class="eyebrow">FORPROSJEKT · ERFARINGSTALL</p>
+              <h3 id="estimateHeading">Intervall for et typisk søylefundament</h3>
+            </div>
+            <span class="demo-tag">IKKE DIMENSJONERING</span>
+          </div>
+          <p class="reaction-help">Dette er et grovt scenario, ikke en beregning av søylene i modellen. IFC-tellingen viser ikke hvilke søyler som står på fundamentnivå eller deres lastarealer. Endre alle startverdiene til prosjektets antakelser. Taklastintervallet må inkludere stedstilpasset snølast.</p>
+          <div class="field-grid estimate-inputs">
+            <label>
+              Etasjeplan søylen antas å bære
+              <span class="input-wrap"><input id="estimateFloors" type="number" min="1" step="1" placeholder="Oppgis manuelt"><span>plan</span></span>
+              <small>Oppgi selv hvor mange plan søylen antas å bære. IFC-etasjenivåobjekter brukes ikke som etasjetall.</small>
+            </label>
+            <label>
+              Lastareal per søyle, lavt–høyt
+              <span class="estimate-pair">
+                <span class="input-wrap"><input id="estimateAreaMin" type="number" min="0.1" step="0.5" value="15" aria-label="Lavt lastareal per søyle"><span>m²</span></span>
+                <span class="input-wrap"><input id="estimateAreaMax" type="number" min="0.1" step="0.5" value="25" aria-label="Høyt lastareal per søyle"><span>m²</span></span>
+              </span>
+            </label>
+            <label>
+              Etasjelast samlet, lavt–høyt
+              <span class="estimate-pair">
+                <span class="input-wrap"><input id="estimateFloorLoadMin" type="number" min="0" step="0.5" value="6" aria-label="Lav samlet etasjelast"><span>kN/m²</span></span>
+                <span class="input-wrap"><input id="estimateFloorLoadMax" type="number" min="0" step="0.5" value="9" aria-label="Høy samlet etasjelast"><span>kN/m²</span></span>
+              </span>
+            </label>
+            <label>
+              Taklast inkl. snø, lavt–høyt
+              <span class="estimate-pair">
+                <span class="input-wrap"><input id="estimateRoofLoadMin" type="number" min="0" step="0.5" value="2" aria-label="Lav samlet taklast inkludert snø"><span>kN/m²</span></span>
+                <span class="input-wrap"><input id="estimateRoofLoadMax" type="number" min="0" step="0.5" value="4" aria-label="Høy samlet taklast inkludert snø"><span>kN/m²</span></span>
+              </span>
+            </label>
+            <label>
+              Antatt grunntrykk, lavt–høyt
+              <span class="estimate-pair">
+                <span class="input-wrap"><input id="estimateSoilMin" type="number" min="1" step="5" value="100" aria-label="Lavt antatt grunntrykk"><span>kPa</span></span>
+                <span class="input-wrap"><input id="estimateSoilMax" type="number" min="1" step="5" value="150" aria-label="Høyt antatt grunntrykk"><span>kPa</span></span>
+              </span>
+              <small>Såletykkelsen hentes fra inndataene under.</small>
+            </label>
+          </div>
+          <div id="experienceSummary" class="reaction-summary estimate-summary" role="status" hidden></div>
+        </section>
+        <section class="foundation-options" aria-labelledby="foundationOptionsHeading">
+          <div class="estimate-heading">
+            <div>
+              <p class="eyebrow">TO KONSEPTALTERNATIVER</p>
+              <h3 id="foundationOptionsHeading">Mulige fundamenteringsprinsipper</h3>
+            </div>
+            <span class="demo-tag">MÅ VURDERES AV RIG / RIB</span>
+          </div>
+          <p class="reaction-help">Dette er alternativer for videre utredning, ikke en rangert anbefaling for bygget. Valget avhenger særlig av grunnforhold, setninger og faktiske laster.</p>
+          <div class="foundation-option-grid">
+            <article class="foundation-option">
+              <span class="option-number">ALTERNATIV 1</span>
+              <h4>Direktefundamentering</h4>
+              <p>Sålefundament under søyler og stripefundament under bærende vegger, eventuelt forbundet med grunnbjelker.</p>
+              <h5>Kan være aktuelt når</h5>
+              <p>RIG dokumenterer tilstrekkelig bæreevne i grunnen nær terreng, og beregnede setninger er akseptable. Sålebredder og utgraving må være praktisk gjennomførbare.</p>
+              <h5>Må avklares</h5>
+              <p>Grunnens lagdeling og dimensjonerende kapasitet, setninger, grunnvann/frost og reaksjonskrefter fra RIB.</p>
+            </article>
+            <article class="foundation-option pile-option">
+              <span class="option-number">ALTERNATIV 2</span>
+              <h4>Pelefundamentering</h4>
+              <p>Peler fører lastene fra søyler og vegger ned til et egnet bærelag eller berg, med pelehoder eller pelegrupper ved konstruksjonen.</p>
+              <h5>Kan være aktuelt når</h5>
+              <p>Grunnen nær terreng er svak, fylt eller kompressibel, direktefundamenter gir uakseptable setninger, eller et egnet dypt bærelag kan nås.</p>
+              <h5>Må avklares</h5>
+              <p>Grunnprofil og dybde til bærelag/berg, dimensjonerende pelemotstand, setninger, gruppevirkning, installasjonsforhold og reaksjonskrefter fra RIB.</p>
+            </article>
+          </div>
+          <p class="model-limit">IFC-modellen alene avgjør ikke hvilket alternativ som er best. Pelelengde, antall peler og kapasitet kan ikke anslås forsvarlig uten geotekniske data og dimensjonerende laster.</p>
+        </section>
+        <div class="reaction-tools">
+          <button id="downloadReactionTemplate" class="button button-small" type="button" disabled>Last ned reaksjonsmal (CSV)</button>
+          <label class="reaction-upload">
+            Importer reaksjoner (CSV)
+            <input id="reactionFile" type="file" accept=".csv,text/csv" disabled>
+          </label>
+        </div>
+        <p class="reaction-help">Bruk reaksjoner ved fundamentnivå fra konstruksjonsberegningen. For søylefundamenter: skriv <code>column</code>, vertikalkraft N<sub>Ed</sub> og moment M<sub>Ed</sub>. For stripefundamenter under vegg: skriv <code>wall</code>, linjelast, moment per meter og vegglengde. Fjern elementer som ikke er fundamentstøtter. Lastene må ikke dobbelttelles fra søyler i flere etasjer.</p>
+        <p class="reaction-help">Dette overslaget sjekker kun forenklet grunntrykk for sentrisk kvadratiske punktfundamenter og stripefundamenter med moment i én retning. Det foreslår ikke fundamentering fra IFC-geometri alene.</p>
+        <div id="reactionStatus" class="import-status" role="status"></div>
+        <div id="reactionSummary" class="reaction-summary" hidden></div>
+        <div class="table-wrap">
+          <table class="reaction-table">
+            <thead>
+              <tr><th>Element / GlobalId</th><th>Type</th><th>Min. bredde</th><th>q maks</th><th>Kontroll</th></tr>
+            </thead>
+            <tbody id="reactionResults"></tbody>
+          </table>
+        </div>
+        <button id="downloadFootingSchedule" class="button button-small" type="button" hidden>Last ned fundamentoversikt (CSV)</button>
+      </div>
+      <p class="model-limit">For endelig fundamentering kreves blant annet dimensjonerende reaksjoner fra RIB og geotekniske parametere fra RIG. Lastbærende vegger, peler, kombinerte fundamenter, setninger, frost, glidning, skjær og armering krever egne kontroller.</p>
+    </section>
+
+    <section class="workspace" id="inputs">
+      <div class="main-column">
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">01 / INNDATA</p>
+              <h2>Hva bæres av søylen?</h2>
+            </div>
+            <span class="demo-tag">EKSEMPELDATA</span>
+          </div>
+          <p class="section-intro">Legg inn takets lastareal for én søyle. Eksempelverdiene er kun for å vise hvordan kalkulatoren virker.</p>
+
+          <div class="input-group">
+            <h3><span class="step-number">A</span> Last fra tak</h3>
+            <div class="field-grid">
+              <label>
+                Lastareal per søyle
+                <span class="input-wrap"><input id="roofArea" type="number" min="0" step="0.1" value="50"><span>m²</span></span>
+                <small>Takarealet som denne søylen faktisk bærer.</small>
+              </label>
+              <label>
+                Egenlast, g<sub>k</sub>
+                <span class="input-wrap"><input id="deadLoad" type="number" min="0" step="0.05" value="0.8"><span>kN/m²</span></span>
+                <small>Takets permanente last – finn fra prosjektgrunnlaget.</small>
+              </label>
+              <label>
+                Snølast, s<sub>k</sub>
+                <span class="input-wrap"><input id="snowLoad" type="number" min="0" step="0.1" value="2"><span>kN/m²</span></span>
+                <small>Sted- og formavhengig. Bruk beregnet verdi for prosjektet.</small>
+              </label>
+              <label>
+                Andre laster på søylen
+                <span class="input-wrap"><input id="extraLoad" type="number" min="0" step="1" value="0"><span>kN</span></span>
+                <small>For eksempel vegg eller etasjer, som et samlet overslag.</small>
+              </label>
+            </div>
+          </div>
+
+          <div class="input-group">
+            <h3><span class="step-number">B</span> Grunn og fundament</h3>
+            <div class="field-grid">
+              <label>
+                Tillatt grunntrykk
+                <span class="input-wrap"><input id="soilCapacity" type="number" min="1" step="5" value="150"><span>kPa</span></span>
+                <small>Eksempelverdi. Skal fastsettes av geotekniker for tomten.</small>
+              </label>
+              <label>
+                Fundamentets sidelengde
+                <span class="input-wrap"><input id="footingSide" type="number" min="0.3" step="0.1" value="1.5"><span>m</span></span>
+                <small>Firkantet, sentrisk såle. Sammenlignes med foreslått minimum.</small>
+              </label>
+              <label>
+                Fundamenttykkelse
+                <span class="input-wrap"><input id="footingDepth" type="number" min="0.15" step="0.05" value="0.4"><span>m</span></span>
+                <small>Tykkelsen brukes bare til å anslå egenvekten.</small>
+              </label>
+              <label>
+                Antall like fundamenter
+                <span class="input-wrap"><input id="footingCount" type="number" min="1" step="1" value="4"><span>stk</span></span>
+                <small>Brukes til samlet, grovt betongvolum.</small>
+              </label>
+              <label>
+                Anslått armeringssats
+                <span class="input-wrap"><input id="reinforcementRate" type="number" min="0" step="5" value="100"><span>kg/m³</span></span>
+                <small>Redigerbar grovverdi. Ikke dimensjonering eller mengde fra armeringstegning.</small>
+              </label>
+            </div>
+          </div>
+
+          <div class="input-group last-group">
+            <h3><span class="step-number">C</span> Valgfritt moment ved søylefot</h3>
+            <div class="field-grid moment-grid">
+              <label>
+                Moment, én retning
+                <span class="input-wrap"><input id="baseMoment" type="number" min="0" step="1" value="0"><span>kNm</span></span>
+                <small>Enkel, sentrisk modell med moment om én akse. Vindlast og horisontalkraft må ellers vurderes separat.</small>
+              </label>
+              <div class="moment-note">
+                <strong>Hvorfor moment?</strong>
+                <p>Et moment flytter resultantkraften fra midten av sålen. Da øker trykket på den ene kanten og minker på den andre.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel result-panel" aria-live="polite">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">02 / RESULTAT</p>
+              <h2>Foreløpig sålekontroll</h2>
+            </div>
+            <span id="statusBadge" class="status-badge">Beregner</span>
+          </div>
+          <div class="result-grid">
+            <article class="result-tile result-primary">
+              <span>Foreslått minste sidelengde</span>
+              <strong id="recommendedSide">–</strong>
+              <small>Avrundet opp til nærmeste 10 cm</small>
+            </article>
+            <article class="result-tile">
+              <span>Trykk under valgt såle</span>
+              <strong id="maxPressure">–</strong>
+              <small id="pressureRange">–</small>
+            </article>
+            <article class="result-tile">
+              <span>Taklast + tillegg</span>
+              <strong id="columnLoad">–</strong>
+              <small>Karakteristisk overslag</small>
+            </article>
+            <article class="result-tile">
+              <span>Betongvolum, alle såler</span>
+              <strong id="concreteVolume">–</strong>
+              <small>Uten fundamenthals / søyle</small>
+            </article>
+            <article class="result-tile">
+              <span>Armeringssats, grovt estimat</span>
+              <strong id="reinforcementRateResult">–</strong>
+              <small id="reinforcementTotal">Estimert totalmengde: –</small>
+            </article>
+          </div>
+          <div id="resultMessage" class="result-message"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">03 / FORSTÅ DET</p>
+              <h2>Lastens vei, steg for steg</h2>
+            </div>
+            <button id="animateButton" class="button button-small" type="button">Spill animasjon</button>
+          </div>
+          <div class="animation-card" id="animationCard">
+            <svg id="loadDiagram" viewBox="0 0 640 260" role="img" aria-labelledby="diagramTitle diagramDesc">
+              <title id="diagramTitle">Skjematisk lastvei til grunnen</title>
+              <desc id="diagramDesc">Last fra tak går via søyle og fundament til undergrunnen. Ikke målfast.</desc>
+              <rect class="diagram-sky" x="0" y="0" width="640" height="260" rx="12"/>
+              <path class="diagram-ground" d="M35 198H605V240H35Z"/>
+              <path class="diagram-ground-line" d="M35 198H605"/>
+              <path class="diagram-footing" d="M222 169H418V198H222Z"/>
+              <path class="diagram-column" d="M278 85H362V169H278Z"/>
+              <path class="diagram-roof" d="M167 83L320 24L473 83H444L320 36L196 83Z"/>
+              <path class="diagram-roof-base" d="M196 82H444V91H196Z"/>
+              <g class="diagram-flow">
+                <path d="M320 45V67"/><path d="M313 60L320 68L327 60"/>
+                <path d="M320 100V140"/><path d="M313 132L320 140L327 132"/>
+                <path d="M270 207V229"/><path d="M263 221L270 229L277 221"/>
+                <path d="M320 207V235"/><path d="M313 227L320 235L327 227"/>
+                <path d="M370 207V229"/><path d="M363 221L370 229L377 221"/>
+              </g>
+              <text class="diagram-label" x="490" y="64">TAKLAST</text>
+              <text class="diagram-label" x="384" y="130">SØYLE</text>
+              <text class="diagram-label" x="426" y="188">SÅLE</text>
+              <text class="diagram-label diagram-label-muted" x="447" y="224">GRUNN</text>
+            </svg>
+            <p id="animationCaption" class="animation-caption"><strong>1.</strong> Takets egenlast og snølast samles på et lastareal som søylen bærer.</p>
+          </div>
+          <div class="explain-grid">
+            <article>
+              <span class="explain-number">1</span>
+              <h3>Finn lastarealet</h3>
+              <p>Fordel taket på søylene etter bæresystemet. Lastarealet er ikke nødvendigvis hele takflaten delt likt.</p>
+            </article>
+            <article>
+              <span class="explain-number">2</span>
+              <h3>Regn vertikallasten</h3>
+              <p>Taklast i kN/m² multiplisert med lastareal i m² gir en kraft i kN. Andre laster må legges til.</p>
+            </article>
+            <article>
+              <span class="explain-number">3</span>
+              <h3>Sjekk grunntrykk</h3>
+              <p>Fundamentet fordeler lasten over et større areal. Grunnens dimensjonerende kapasitet må komme fra geoteknisk prosjektering.</p>
+            </article>
+          </div>
+        </section>
+      </div>
+
+      <aside class="side-column">
+        <section class="panel sketch-panel">
+          <p class="eyebrow">SKISSE / IKKE MÅLESTOKK</p>
+          <h2>Snitt av søylefundament</h2>
+          <svg class="section-sketch" viewBox="0 0 360 330" role="img" aria-labelledby="sectionTitle sectionDesc">
+            <title id="sectionTitle">Prinsippsnitt av søylefundament</title>
+            <desc id="sectionDesc">Skjematisk snitt med søylelast ned, grunntrykk opp og mål fra inndata. Ikke en konstruksjonstegning.</desc>
+            <defs>
+              <pattern id="soilHatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+                <rect width="12" height="12" fill="#e9e9df"/>
+                <path d="M0 0V12" stroke="#d4d7ca" stroke-width="2"/>
+              </pattern>
+              <marker id="loadArrow" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+                <path d="M0 0L8 4L0 8Z" fill="#c88739"/>
+              </marker>
+              <marker id="dimensionArrow" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto-start-reverse">
+                <path d="M7 0L0 3.5L7 7" fill="none" stroke="#52706b" stroke-width="1.2"/>
+              </marker>
+              <pattern id="concreteHatch" width="10" height="10" patternUnits="userSpaceOnUse">
+                <rect width="10" height="10" fill="#b9ccc2"/>
+                <circle cx="2" cy="3" r="0.8" fill="#8ca9a5"/>
+                <circle cx="7" cy="7" r="0.8" fill="#8ca9a5"/>
+              </pattern>
+            </defs>
+            <path class="sketch-soil" d="M18 170H342V322H18Z"/>
+            <path class="sketch-ground-line" d="M18 170H342"/>
+            <rect class="sketch-column" x="146" y="65" width="68" height="130"/>
+            <rect class="sketch-footing" x="66" y="195" width="228" height="52"/>
+            <g class="sketch-arrows">
+              <path d="M180 24V52" marker-end="url(#loadArrow)"/>
+              <path d="M91 278V257" marker-end="url(#loadArrow)"/>
+              <path d="M135 278V257" marker-end="url(#loadArrow)"/>
+              <path d="M180 278V257" marker-end="url(#loadArrow)"/>
+              <path d="M225 278V257" marker-end="url(#loadArrow)"/>
+              <path d="M269 278V257" marker-end="url(#loadArrow)"/>
+            </g>
+            <g class="sketch-dimensions">
+              <path d="M66 292V307M294 292V307M70 302H290" marker-start="url(#dimensionArrow)" marker-end="url(#dimensionArrow)"/>
+              <path d="M302 195H320M302 247H320M315 199V243" marker-start="url(#dimensionArrow)" marker-end="url(#dimensionArrow)"/>
+            </g>
+            <text x="191" y="38">N</text>
+            <text x="222" y="126">Søyle</text>
+            <text x="229" y="224">Såle</text>
+            <text x="22" y="162">Terreng</text>
+            <text x="22" y="302">Grunn</text>
+            <text id="sectionPressure" x="278" y="278">q</text>
+            <text id="sectionWidth" class="sketch-dimension-label" x="180" y="320" text-anchor="middle">B</text>
+            <text id="sectionDepth" class="sketch-dimension-label" x="323" y="224">h</text>
+            <text id="sectionLoad" class="sketch-value" x="180" y="16" text-anchor="middle">N = –</text>
+          </svg>
+          <div class="legend">
+            <span><i class="legend-box concrete"></i>Betong</span>
+            <span><i class="legend-box soil"></i>Grunn</span>
+            <span><i class="legend-arrow"></i>N ned / q opp</span>
+          </div>
+          <p class="figure-note">B og h følger inndataene. N og q<sub>max</sub> er modellverdier. Skissen er ikke målestokk, viser ikke armering og er ikke en arbeidstegning.</p>
+        </section>
+
+        <section class="panel formula-panel">
+          <p class="eyebrow">ENKEL MODELL</p>
+          <h2>Hva regner appen?</h2>
+          <div class="formula">
+            <span>Last fra tak</span>
+            <code>N<sub>tak</sub> = A × (g<sub>k</sub> + s<sub>k</sub>)</code>
+          </div>
+          <div class="formula">
+            <span>Gjennomsnittlig grunntrykk</span>
+            <code>q = N<sub>total</sub> / B²</code>
+          </div>
+          <div class="formula">
+            <span>Med moment om én akse</span>
+            <code>q<sub>max/min</sub> = N/B² ± 6M/B³</code>
+          </div>
+          <p class="formula-footnote">Betongens egenvekt er anslått til 24 kN/m³. Sålen forutsettes kvadratisk og fundamentlasten sentrisk bortsett fra oppgitt moment.</p>
+        </section>
+
+        <section class="panel video-panel">
+          <p class="eyebrow">LÆR MER</p>
+          <h2>Videoer og fagstoff</h2>
+          <p>Åpne en søkelenke til korte undervisningsvideoer om temaene. Kontroller alltid at innholdet passer norske forhold og gjeldende standarder.</p>
+          <a class="resource-link" href="https://www.youtube.com/results?search_query=shallow+foundation+load+distribution+explained" target="_blank" rel="noopener noreferrer">
+            <span class="play-icon" aria-hidden="true">▶</span>
+            <span><strong>Lastfordeling i fundamenter</strong><small>Undervisningsvideoer · YouTube</small></span>
+            <span class="external-icon" aria-hidden="true">↗</span>
+          </a>
+          <a class="resource-link" href="https://www.youtube.com/results?search_query=soil+bearing+pressure+footing+explained" target="_blank" rel="noopener noreferrer">
+            <span class="play-icon" aria-hidden="true">▶</span>
+            <span><strong>Grunntrykk og sålebredde</strong><small>Undervisningsvideoer · YouTube</small></span>
+            <span class="external-icon" aria-hidden="true">↗</span>
+          </a>
+          <div class="resource-note">Lenkene åpner eksternt søk, ikke en kvalitetssikret enkeltvideo.</div>
+        </section>
+      </aside>
+    </section>
+
+    <section class="limitations">
+      <div>
+        <p class="eyebrow">VIKTIG FAGLIG AVGRENSNING</p>
+        <h2>Dette overslaget er bare første steg.</h2>
+      </div>
+      <p>Kalkulatoren bruker karakteristiske, oppgitte laster og en forenklet kontroll mot en manuelt angitt grunntrykksverdi. Den beregner ikke Eurokode-lastkombinasjoner eller partialfaktorer, bæreevnebrudd i grunnen, setninger, glidning, velting, frost, grunnvann, gjennomlokking, skjær, bøyning eller nødvendig armering. Et «OK» betyr kun at denne avgrensede regnekontrollen er innenfor den oppgitte verdien.</p>
+    </section>
+    <footer>
+      <span>FUNDAMENT / LÆR OG BEREGN</span>
+      <span>Lokalt verktøy · Eksempeldata lagres i nettleseren</span>
+    </footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
